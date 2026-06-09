@@ -1,0 +1,356 @@
+package database
+
+func init() {
+	RegisterMigration(1, `
+	CREATE TABLE IF NOT EXISTS users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		username VARCHAR(64) NOT NULL UNIQUE,
+		password VARCHAR(256) NOT NULL,
+		nickname VARCHAR(64) NOT NULL DEFAULT '',
+		avatar VARCHAR(512) NOT NULL DEFAULT '',
+		email VARCHAR(128) NOT NULL DEFAULT '',
+		phone VARCHAR(20) NOT NULL DEFAULT '',
+		gender INTEGER NOT NULL DEFAULT 0,
+		birthday DATE,
+		role VARCHAR(32) NOT NULL DEFAULT 'customer',
+		status INTEGER NOT NULL DEFAULT 1,
+		last_login_at DATETIME,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+	CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+	CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
+
+	CREATE TABLE IF NOT EXISTS user_addresses (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		name VARCHAR(64) NOT NULL,
+		phone VARCHAR(20) NOT NULL,
+		province VARCHAR(64) NOT NULL DEFAULT '',
+		city VARCHAR(64) NOT NULL DEFAULT '',
+		district VARCHAR(64) NOT NULL DEFAULT '',
+		address VARCHAR(256) NOT NULL,
+		is_default INTEGER NOT NULL DEFAULT 0,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_user_addresses_user_id ON user_addresses(user_id);
+
+	CREATE TABLE IF NOT EXISTS categories (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name VARCHAR(64) NOT NULL,
+		parent_id INTEGER NOT NULL DEFAULT 0,
+		level INTEGER NOT NULL DEFAULT 1,
+		icon VARCHAR(256) NOT NULL DEFAULT '',
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		is_nav INTEGER NOT NULL DEFAULT 0,
+		status INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_categories_parent_id ON categories(parent_id);
+
+	CREATE TABLE IF NOT EXISTS brands (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name VARCHAR(64) NOT NULL,
+		logo VARCHAR(512) NOT NULL DEFAULT '',
+		description TEXT NOT NULL DEFAULT '',
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		status INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS shops (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name VARCHAR(128) NOT NULL,
+		owner_id INTEGER NOT NULL,
+		logo VARCHAR(512) NOT NULL DEFAULT '',
+		description TEXT NOT NULL DEFAULT '',
+		notice TEXT NOT NULL DEFAULT '',
+		status INTEGER NOT NULL DEFAULT 1,
+		level INTEGER NOT NULL DEFAULT 1,
+		rating REAL NOT NULL DEFAULT 5.0,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (owner_id) REFERENCES users(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_shops_owner_id ON shops(owner_id);
+	CREATE INDEX IF NOT EXISTS idx_shops_status ON shops(status);
+
+	CREATE TABLE IF NOT EXISTS products (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		shop_id INTEGER NOT NULL,
+		category_id INTEGER NOT NULL,
+		brand_id INTEGER NOT NULL DEFAULT 0,
+		name VARCHAR(256) NOT NULL,
+		subtitle VARCHAR(512) NOT NULL DEFAULT '',
+		main_image VARCHAR(512) NOT NULL DEFAULT '',
+		images TEXT NOT NULL DEFAULT '[]',
+		detail TEXT NOT NULL DEFAULT '',
+		price REAL NOT NULL DEFAULT 0,
+		original_price REAL NOT NULL DEFAULT 0,
+		cost_price REAL NOT NULL DEFAULT 0,
+		sku VARCHAR(64) NOT NULL DEFAULT '',
+		stock INTEGER NOT NULL DEFAULT 0,
+		sold INTEGER NOT NULL DEFAULT 0,
+		unit VARCHAR(16) NOT NULL DEFAULT '件',
+		weight REAL NOT NULL DEFAULT 0,
+		is_on_sale INTEGER NOT NULL DEFAULT 1,
+		is_new INTEGER NOT NULL DEFAULT 0,
+		is_hot INTEGER NOT NULL DEFAULT 0,
+		is_recommend INTEGER NOT NULL DEFAULT 0,
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		status INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (shop_id) REFERENCES shops(id),
+		FOREIGN KEY (category_id) REFERENCES categories(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_products_shop_id ON products(shop_id);
+	CREATE INDEX IF NOT EXISTS idx_products_category_id ON products(category_id);
+	CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
+	CREATE INDEX IF NOT EXISTS idx_products_is_on_sale ON products(is_on_sale);
+	CREATE INDEX IF NOT EXISTS idx_products_is_hot ON products(is_hot);
+	CREATE INDEX IF NOT EXISTS idx_products_is_recommend ON products(is_recommend);
+
+	CREATE TABLE IF NOT EXISTS product_specs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		product_id INTEGER NOT NULL,
+		name VARCHAR(64) NOT NULL,
+		spec_options TEXT NOT NULL DEFAULT '[]',
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+	);
+	CREATE INDEX IF NOT EXISTS idx_product_specs_product_id ON product_specs(product_id);
+
+	CREATE TABLE IF NOT EXISTS product_skus (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		product_id INTEGER NOT NULL,
+		sku VARCHAR(64) NOT NULL UNIQUE,
+		spec_values TEXT NOT NULL DEFAULT '{}',
+		price REAL NOT NULL DEFAULT 0,
+		original_price REAL NOT NULL DEFAULT 0,
+		stock INTEGER NOT NULL DEFAULT 0,
+		sold INTEGER NOT NULL DEFAULT 0,
+		image VARCHAR(512) NOT NULL DEFAULT '',
+		status INTEGER NOT NULL DEFAULT 1,
+		FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+	);
+	CREATE INDEX IF NOT EXISTS idx_product_skus_product_id ON product_skus(product_id);
+
+	CREATE TABLE IF NOT EXISTS cart_items (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		product_id INTEGER NOT NULL,
+		sku_id INTEGER NOT NULL DEFAULT 0,
+		quantity INTEGER NOT NULL DEFAULT 1,
+		is_checked INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id),
+		FOREIGN KEY (product_id) REFERENCES products(id),
+		UNIQUE(user_id, product_id, sku_id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_cart_items_user_id ON cart_items(user_id);
+
+	CREATE TABLE IF NOT EXISTS orders (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		order_no VARCHAR(32) NOT NULL UNIQUE,
+		user_id INTEGER NOT NULL,
+		shop_id INTEGER NOT NULL DEFAULT 0,
+		total_amount REAL NOT NULL DEFAULT 0,
+		pay_amount REAL NOT NULL DEFAULT 0,
+		freight_amount REAL NOT NULL DEFAULT 0,
+		discount_amount REAL NOT NULL DEFAULT 0,
+		payment_method VARCHAR(32) NOT NULL DEFAULT '',
+		payment_no VARCHAR(64) NOT NULL DEFAULT '',
+		payment_at DATETIME,
+		shipping_name VARCHAR(64) NOT NULL DEFAULT '',
+		shipping_phone VARCHAR(20) NOT NULL DEFAULT '',
+		shipping_province VARCHAR(64) NOT NULL DEFAULT '',
+		shipping_city VARCHAR(64) NOT NULL DEFAULT '',
+		shipping_district VARCHAR(64) NOT NULL DEFAULT '',
+		shipping_address VARCHAR(256) NOT NULL DEFAULT '',
+		shipping_no VARCHAR(64) NOT NULL DEFAULT '',
+		shipping_company VARCHAR(64) NOT NULL DEFAULT '',
+		shipped_at DATETIME,
+		received_at DATETIME,
+		status INTEGER NOT NULL DEFAULT 0,
+		buyer_message VARCHAR(512) NOT NULL DEFAULT '',
+		seller_message VARCHAR(512) NOT NULL DEFAULT '',
+		cancel_reason VARCHAR(256) NOT NULL DEFAULT '',
+		auto_confirm_days INTEGER NOT NULL DEFAULT 15,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_orders_order_no ON orders(order_no);
+	CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
+	CREATE INDEX IF NOT EXISTS idx_orders_shop_id ON orders(shop_id);
+	CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+
+	CREATE TABLE IF NOT EXISTS order_items (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		order_id INTEGER NOT NULL,
+		product_id INTEGER NOT NULL,
+		sku_id INTEGER NOT NULL DEFAULT 0,
+		product_name VARCHAR(256) NOT NULL,
+		sku_desc VARCHAR(256) NOT NULL DEFAULT '',
+		image VARCHAR(512) NOT NULL DEFAULT '',
+		price REAL NOT NULL DEFAULT 0,
+		quantity INTEGER NOT NULL DEFAULT 1,
+		total_amount REAL NOT NULL DEFAULT 0,
+		FOREIGN KEY (order_id) REFERENCES orders(id),
+		FOREIGN KEY (product_id) REFERENCES products(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
+
+	CREATE TABLE IF NOT EXISTS order_logs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		order_id INTEGER NOT NULL,
+		operator VARCHAR(64) NOT NULL DEFAULT '',
+		action VARCHAR(64) NOT NULL,
+		content TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (order_id) REFERENCES orders(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_order_logs_order_id ON order_logs(order_id);
+
+	CREATE TABLE IF NOT EXISTS coupons (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name VARCHAR(128) NOT NULL,
+		type INTEGER NOT NULL DEFAULT 1,
+		value REAL NOT NULL DEFAULT 0,
+		min_amount REAL NOT NULL DEFAULT 0,
+		max_discount REAL NOT NULL DEFAULT 0,
+		total_count INTEGER NOT NULL DEFAULT 0,
+		used_count INTEGER NOT NULL DEFAULT 0,
+		per_limit INTEGER NOT NULL DEFAULT 1,
+		start_time DATETIME NOT NULL,
+		end_time DATETIME NOT NULL,
+		scope INTEGER NOT NULL DEFAULT 0,
+		scope_value TEXT NOT NULL DEFAULT '',
+		status INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_coupons_status ON coupons(status);
+
+	CREATE TABLE IF NOT EXISTS user_coupons (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		coupon_id INTEGER NOT NULL,
+		order_id INTEGER NOT NULL DEFAULT 0,
+		status INTEGER NOT NULL DEFAULT 0,
+		used_at DATETIME,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id),
+		FOREIGN KEY (coupon_id) REFERENCES coupons(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_user_coupons_user_id ON user_coupons(user_id);
+	CREATE INDEX IF NOT EXISTS idx_user_coupons_coupon_id ON user_coupons(coupon_id);
+
+	CREATE TABLE IF NOT EXISTS promotions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name VARCHAR(128) NOT NULL,
+		type INTEGER NOT NULL DEFAULT 1,
+		description TEXT NOT NULL DEFAULT '',
+		banner VARCHAR(512) NOT NULL DEFAULT '',
+		start_time DATETIME NOT NULL,
+		end_time DATETIME NOT NULL,
+		rules TEXT NOT NULL DEFAULT '{}',
+		status INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_promotions_status ON promotions(status);
+
+	CREATE TABLE IF NOT EXISTS product_reviews (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		order_id INTEGER NOT NULL,
+		product_id INTEGER NOT NULL,
+		sku_id INTEGER NOT NULL DEFAULT 0,
+		rating INTEGER NOT NULL DEFAULT 5,
+		content TEXT NOT NULL DEFAULT '',
+		images TEXT NOT NULL DEFAULT '[]',
+		is_anonymous INTEGER NOT NULL DEFAULT 0,
+		reply TEXT NOT NULL DEFAULT '',
+		replied_at DATETIME,
+		status INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id),
+		FOREIGN KEY (product_id) REFERENCES products(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_product_reviews_product_id ON product_reviews(product_id);
+	CREATE INDEX IF NOT EXISTS idx_product_reviews_user_id ON product_reviews(user_id);
+
+	CREATE TABLE IF NOT EXISTS favorites (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		product_id INTEGER NOT NULL,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id),
+		FOREIGN KEY (product_id) REFERENCES products(id),
+		UNIQUE(user_id, product_id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_favorites_user_id ON favorites(user_id);
+
+	CREATE TABLE IF NOT EXISTS banners (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		title VARCHAR(128) NOT NULL,
+		image VARCHAR(512) NOT NULL,
+		link VARCHAR(512) NOT NULL DEFAULT '',
+		link_type INTEGER NOT NULL DEFAULT 0,
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		status INTEGER NOT NULL DEFAULT 1,
+		start_time DATETIME,
+		end_time DATETIME,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS search_history (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL DEFAULT 0,
+		keyword VARCHAR(128) NOT NULL,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_search_history_user_id ON search_history(user_id);
+
+	CREATE TABLE IF NOT EXISTS refund_requests (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		order_id INTEGER NOT NULL,
+		user_id INTEGER NOT NULL,
+		type INTEGER NOT NULL DEFAULT 1,
+		reason VARCHAR(256) NOT NULL DEFAULT '',
+		description TEXT NOT NULL DEFAULT '',
+		images TEXT NOT NULL DEFAULT '[]',
+		amount REAL NOT NULL DEFAULT 0,
+		status INTEGER NOT NULL DEFAULT 0,
+		admin_remark VARCHAR(512) NOT NULL DEFAULT '',
+		processed_at DATETIME,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (order_id) REFERENCES orders(id),
+		FOREIGN KEY (user_id) REFERENCES users(id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_refund_requests_order_id ON refund_requests(order_id);
+	CREATE INDEX IF NOT EXISTS idx_refund_requests_user_id ON refund_requests(user_id);
+
+	CREATE TABLE IF NOT EXISTS notifications (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		title VARCHAR(128) NOT NULL,
+		content TEXT NOT NULL DEFAULT '',
+		type VARCHAR(32) NOT NULL DEFAULT 'system',
+		is_read INTEGER NOT NULL DEFAULT 0,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
+	`)
+}

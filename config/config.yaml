@@ -1,0 +1,21 @@
+server:
+  port: 8081
+  mode: release
+
+database:
+  driver: sqlite
+  dsn: data/ecommerce.db
+
+jwt:
+  secret: ecommerce-platform-secret-2024
+  expire_hour: 24
+  issuer: ecommerce-platform
+
+cache:
+  type: memory
+  capacity: 10000
+  ttl: 300
+
+log:
+  level: info
+  format: json
